@@ -6,12 +6,10 @@ import com.badlogic.gdx.audio.Sound;
 import com.badlogic.gdx.graphics.Texture;
 
 public class AssetDescriptors {
-    // Imatges
-    public static final AssetDescriptor<Texture> personatge = new AssetDescriptor<>("gat.png", Texture.class);
-    public static final AssetDescriptor<Texture> obstacle = new AssetDescriptor<>("bomba.png", Texture.class);
-    public static final AssetDescriptor<Texture> fons = new AssetDescriptor<>("background.png", Texture.class);
-
-    // Sons
-    public static final AssetDescriptor<Music> musicaFons = new AssetDescriptor<>("music.mp3", Music.class);
-    public static final AssetDescriptor<Sound> soExplosio = new AssetDescriptor<>("drop.mp3", Sound.class);
+    public static final AssetDescriptor<Texture> JUGADOR = new AssetDescriptor<>("bucket.png", Texture.class);
+    public static final AssetDescriptor<Texture> GOTA = new AssetDescriptor<>("drop.png", Texture.class);
+    public static final AssetDescriptor<Texture> FONDO = new AssetDescriptor<>("background.png", Texture.class);
+    public static final AssetDescriptor<Music> MUSICA = new AssetDescriptor<>("music.mp3", Music.class);
+    public static final AssetDescriptor<Sound> SONIDO = new AssetDescriptor<>("drop.mp3", Sound.class);
+    // He quitado el SKIN para evitar el cierre directo
 }

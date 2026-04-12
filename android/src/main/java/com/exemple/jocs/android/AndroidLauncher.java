@@ -1,18 +1,16 @@
 package com.exemple.jocs.android;
 
 import android.os.Bundle;
-
 import com.badlogic.gdx.backends.android.AndroidApplication;
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration;
-import com.exemple.jocs.Main;
+import com.exemple.jocs.MainGame; // Importamos el juego del Core
 
-/** Launches the Android application. */
 public class AndroidLauncher extends AndroidApplication {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         AndroidApplicationConfiguration configuration = new AndroidApplicationConfiguration();
-        configuration.useImmersiveMode = true; // Recommended, but not required.
-        initialize(new Main(), configuration);
+        configuration.useImmersiveMode = true;
+        initialize(new MainGame(), configuration);
     }
 }
