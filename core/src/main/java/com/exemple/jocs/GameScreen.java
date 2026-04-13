@@ -6,116 +6,168 @@ import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeFontParameter;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Rectangle;
-import com.badlogic.gdx.math.Vector3;
+import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.Group;
+import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import com.badlogic.gdx.scenes.scene2d.InputListener;
 import com.badlogic.gdx.scenes.scene2d.Stage;
-import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.SnapshotArray;
 import com.badlogic.gdx.utils.TimeUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 
 public class GameScreen extends ScreenAdapter {
     private final MainGame game;
-    private Stage stage;
-    private Bucket bucket;
-    private Array<Rectangle> raindrops;
+    private final Stage stage;
+    private final Bucket bucket;
+    private final Group dropsGroup;
+    private final Texture fondo;
+    private final Music musica;
+    private final BitmapFont font;
+
     private long lastDropTime;
-    private Texture fondo;
-    private Music musica;
     private int score = 0;
     private int lives = 3;
-    private BitmapFont font;
-    private Vector3 touchPos = new Vector3();
+
+    private boolean gameOver = false;
+    private boolean canReturnToMenu = false;
 
     public GameScreen(MainGame game) {
         this.game = game;
-        stage = new Stage(new FitViewport(800, 480));
+        this.stage = new Stage(new FitViewport(800, 480));
+
         Gdx.input.setInputProcessor(stage);
 
         fondo = game.manager.get(AssetDescriptors.FONDO);
+
         bucket = new Bucket(game.manager.get(AssetDescriptors.JUGADOR));
         stage.addActor(bucket);
 
-        raindrops = new Array<>();
-        font = new BitmapFont();
+        dropsGroup = new Group();
+        stage.addActor(dropsGroup);
+
+        BitmapFont generatedFont;
+        try {
+            FreeTypeFontGenerator generator = new FreeTypeFontGenerator(Gdx.files.internal("fonts/COMICATE.TTF"));
+            FreeTypeFontParameter param = new FreeTypeFontParameter();
+            param.size = 36;
+            generatedFont = generator.generateFont(param);
+            generator.dispose();
+        } catch (Exception e) {
+            generatedFont = new BitmapFont();
+        }
+        font = generatedFont;
+
 
         musica = game.manager.get(AssetDescriptors.MUSICA);
         musica.setLooping(true);
-        musica.play(); // Intentamos arrancar aquí
+        musica.play();
+
+        // Input Processor por eventos de Scene2D
+        stage.getRoot().addListener(new InputListener() {
+            @Override
+            public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
+                if (gameOver) {
+                    game.setScreen(new MainMenuScreen(game));
+                } else {
+                    moveBucket(x);
+                }
+                return true;
+            }
+
+            @Override
+            public void touchDragged(InputEvent event, float x, float y, int pointer) {
+                if (!gameOver) {
+                    moveBucket(x);
+                }
+            }
+
+        });
 
         spawnRaindrop();
     }
 
+    private void moveBucket(float x) {
+        float newX = MathUtils.clamp(x - bucket.getWidth() / 2f, 0f, 800f - bucket.getWidth());
+        bucket.setX(newX);
+    }
+
     private void spawnRaindrop() {
-        Rectangle raindrop = new Rectangle();
-        raindrop.x = MathUtils.random(0, 800 - 64);
-        raindrop.y = 480;
-        raindrop.width = 64;
-        raindrop.height = 64;
-        raindrops.add(raindrop);
+        Droplet drop = new Droplet(
+            game.manager.get(AssetDescriptors.GOTA),
+            MathUtils.random(0f, 800f - 48f),
+            480f
+        );
+        dropsGroup.addActor(drop);
         lastDropTime = TimeUtils.nanoTime();
     }
 
     @Override
     public void render(float delta) {
-        Gdx.gl.glClearColor(0, 0, 0.2f, 1);
+        Gdx.gl.glClearColor(0f, 0f, 0.2f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
-        stage.getViewport().apply();
-
-        // 1. MOVIMIENTO
-        if (Gdx.input.isTouched()) {
-            touchPos.set(Gdx.input.getX(), Gdx.input.getY(), 0);
-            stage.getViewport().unproject(touchPos);
-            bucket.setX(touchPos.x - 32);
+        if (!gameOver) {
+            if (TimeUtils.nanoTime() - lastDropTime > 1_000_000_000L) {
+                spawnRaindrop();
+            }
+            stage.act(delta);
+            checkCollisions();
         }
 
-        // 2. GENERAR GOTAS
-        if (TimeUtils.nanoTime() - lastDropTime > 1000000000) {
-            spawnRaindrop();
-        }
-
-        // 3. LÓGICA DE COLISIONES (ATRAPAR GOTAS)
-        checkCollisions(delta);
-
-        // 4. DIBUJADO
+        // Fondo
         game.batch.setProjectionMatrix(stage.getCamera().combined);
         game.batch.begin();
         game.batch.draw(fondo, 0, 0, 800, 480);
-
-        for (Rectangle drop : raindrops) {
-            game.batch.draw(game.manager.get(AssetDescriptors.GOTA), drop.x, drop.y, drop.width, drop.height);
-        }
-
-        font.draw(game.batch, "PUNTS: " + score, 20, 460);
-        font.draw(game.batch, "VIDES: " + lives, 20, 440);
         game.batch.end();
 
-        stage.act(delta);
+        // Actors Scene2D (jugador + gotas)
         stage.draw();
+
+        // HUD
+        game.batch.setProjectionMatrix(stage.getCamera().combined);
+        game.batch.begin();
+        font.draw(game.batch, "PUNTS: " + score, 20, 460);
+        font.draw(game.batch, "VIDES: " + lives, 20, 420);
+        if (gameOver && canReturnToMenu) {
+            font.draw(game.batch, "GAME OVER", 280, 280);
+            font.draw(game.batch, "TOCA PARA VOLVER AL MENU", 210, 240);
+        }
+        game.batch.end();
     }
 
-    private void checkCollisions(float delta) {
-        // Creamos el rectángulo del cubo usando su posición actual de Actor
+
+    private void checkCollisions() {
         Rectangle bucketRect = new Rectangle(bucket.getX(), bucket.getY(), bucket.getWidth(), bucket.getHeight());
+        SnapshotArray<Actor> children = dropsGroup.getChildren();
 
-        for (int i = 0; i < raindrops.size; i++) {
-            Rectangle drop = raindrops.get(i);
-            drop.y -= 250 * delta;
+        for (int i = children.size - 1; i >= 0; i--) {
+            Actor actor = children.get(i);
+            if (!(actor instanceof Droplet)) continue;
 
-            // SI TOCAS LA GOTA: ¡PUNTO!
-            if (drop.overlaps(bucketRect)) {
-                score++;
-                game.manager.get(AssetDescriptors.SONIDO).play();
-                raindrops.removeIndex(i);
-            }
-            // SI LA GOTA SE TE ESCAPA Y CAE AL SUELO: ¡PIERDES VIDA!
-            else if (drop.y + 64 < 0) {
+            Droplet drop = (Droplet) actor;
+            Rectangle dropRect = new Rectangle(drop.getX(), drop.getY(), drop.getWidth(), drop.getHeight());
+
+            // Si toca al jugador -> pierde vida
+            if (dropRect.overlaps(bucketRect)) {
                 lives--;
-                raindrops.removeIndex(i);
+                game.manager.get(AssetDescriptors.SONIDO).play();
+                drop.remove();
+
                 if (lives <= 0) {
-                    game.setScreen(new MainMenuScreen(game));
+                    musica.stop();
+                    gameOver = true;
+                    canReturnToMenu = true;
+                    return;
                 }
+            }
+            // Si cae fuera sin tocar -> punto por esquivar
+            else if (drop.getY() + drop.getHeight() < 0) {
+                score++;
+                drop.remove();
             }
         }
     }
